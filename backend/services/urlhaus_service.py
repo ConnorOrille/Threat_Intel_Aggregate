@@ -6,24 +6,24 @@ URLHAUS_API_URL = "https://urlhaus-api.abuse.ch/v1/urls/recent/"
 
 def fetch_urlhaus_threats():
     """Fetch malicious URLs from URLhaus"""
-    
+
     try:
         response = requests.post(URLHAUS_API_URL, timeout=30)
         response.raise_for_status()
         data = response.json()
-        
+
         if data['query_status'] != 'ok':
             return {'success': False, 'error': 'URLhaus API returned error'}
-        
+
         urls = data.get('urls', [])
         added_count = 0
-        
+
         for url_data in urls:
             threat_id = f"URL-{url_data['id']}"
-            
+
             # Check if already exists
             existing = Threat.query.filter_by(threat_id=threat_id).first()
-            
+
             if not existing:
                 threat = Threat(
                     threat_id=threat_id,
@@ -47,10 +47,10 @@ def fetch_urlhaus_threats():
                 )
                 db.session.add(threat)
                 added_count += 1
-        
+
         db.session.commit()
         return {'success': True, 'added': added_count, 'total': len(urls)}
-    
+
     except Exception as e:
         db.session.rollback()
         return {'success': False, 'error': str(e)}
@@ -60,9 +60,9 @@ def _get_severity_from_threat(threat_type):
     """Convert threat type to severity level"""
     high_severity = ['ransomware', 'banking_trojan', 'backdoor']
     medium_severity = ['trojan', 'malware_download']
-    
+
     threat_lower = threat_type.lower()
-    
+
     if any(hs in threat_lower for hs in high_severity):
         return 'high'
     elif any(ms in threat_lower for ms in medium_severity):

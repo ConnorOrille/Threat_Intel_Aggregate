@@ -7,37 +7,37 @@ ABUSEIPDB_API_URL = "https://api.abuseipdb.com/api/v2/blacklist"
 
 def fetch_abuseipdb_threats():
     """Fetch malicious IPs from AbuseIPDB"""
-    
+
     if not Config.ABUSEIPDB_API_KEY:
         return {'success': False, 'error': 'AbuseIPDB API key not configured'}
-    
+
     try:
         headers = {
             'Key': Config.ABUSEIPDB_API_KEY,
             'Accept': 'application/json'
         }
-        
+
         params = {
             'confidenceMinimum': 90,  # Only IPs with 90%+ confidence
             'limit': 100
         }
-        
+
         response = requests.get(ABUSEIPDB_API_URL, headers=headers, params=params, timeout=30)
         response.raise_for_status()
         data = response.json()
-        
+
         if 'data' not in data:
             return {'success': False, 'error': 'Invalid API response'}
-        
+
         ips = data['data']
         added_count = 0
-        
+
         for ip_data in ips:
             threat_id = f"IP-{ip_data['ipAddress']}"
-            
+
             # Check if already exists
             existing = Threat.query.filter_by(threat_id=threat_id).first()
-            
+
             if not existing:
                 threat = Threat(
                     threat_id=threat_id,
@@ -62,10 +62,10 @@ def fetch_abuseipdb_threats():
                 )
                 db.session.add(threat)
                 added_count += 1
-        
+
         db.session.commit()
         return {'success': True, 'added': added_count, 'total': len(ips)}
-    
+
     except Exception as e:
         db.session.rollback()
         return {'success': False, 'error': str(e)}
