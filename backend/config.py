@@ -13,3 +13,6 @@ class Config:
     ABUSEIPDB_API_KEY = os.getenv('ABUSEIPDB_API_KEY')
     VIRUSTOTAL_API_KEY = os.getenv('VIRUSTOTAL_API_KEY')
     OTX_API_KEY = os.getenv('OTX_API_KEY')
+    CISA_SYNC_HOURS = int(os.getenv('CISA_SYNC_HOURS', 24))
+    ABUSEIPDB_SYNC_HOURS = int(os.getenv('ABUSEIPDB_SYNC_HOURS', 12))
+    URLHAUS_SYNC_HOURS = int(os.getenv('URLHAUS_SYNC_HOURS', 1))
