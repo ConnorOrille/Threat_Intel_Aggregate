@@ -1,171 +1,473 @@
 # Threat Intelligence Aggregator
 
-A REST API backend that automatically collects, normalizes, and serves threat intelligence data from multiple open-source feeds. Built with Python/Flask, it aggregates indicators of compromise (IOCs) from CISA, AbuseIPDB, and URLhaus into a unified, searchable database with JWT-authenticated access.
+A containerized REST API that automatically collects, normalizes, and serves threat intelligence from multiple open-source feeds.
 
----
+Built with Python, Flask, SQLAlchemy, and APScheduler, the application aggregates indicators of compromise (IOCs) from CISA KEV, AbuseIPDB, and URLhaus into a unified, searchable database with JWT-authenticated access.
+
+The application is distributed as a Docker image through Docker Hub, allowing users to deploy it without building the application from source.
 
 ## Features
 
-- **Multi-source threat aggregation** — pulls from CISA Known Exploited Vulnerabilities (KEV), AbuseIPDB malicious IP blacklist, and URLhaus malware URL feed
-- **Normalized data model** — maps heterogeneous feed formats into a unified `Threat` schema with consistent severity scoring, confidence scores, and IOC fields
-- **JWT authentication** — all threat data endpoints require a valid token; register/login flow with bcrypt password hashing
-- **Advanced search & filtering** — filter by source, severity, threat type, date range, and confidence score; full-text search across title, description, and threat ID
-- **Bookmark system** — authenticated users can bookmark threats and attach analyst notes
-- **Statistics endpoint** — aggregated counts by source, severity, and type; 30-day daily trend data
-- **Scheduled background sync** — APScheduler runs feed fetches on a configurable interval without blocking the API
-- **PostgreSQL + SQLite support** — SQLite for local development, PostgreSQL-ready for production via `DATABASE_URL`
+- **Multi-source threat aggregation** — Collects threat intelligence from CISA Known Exploited Vulnerabilities (KEV), AbuseIPDB, and URLhaus.
+- **Normalized data model** — Converts different feed formats into a unified `Threat` schema with consistent fields for severity, confidence, and indicators.
+- **JWT authentication** — Provides user registration and login with password hashing and token-based authentication.
+- **Advanced search and filtering** — Supports filtering by source, severity, threat type, date range, and text search.
+- **Bookmark system** — Allows authenticated users to bookmark threats and attach analyst notes.
+- **Statistics endpoint** — Provides aggregated threat statistics and daily trend information.
+- **Scheduled background synchronization** — Uses APScheduler to periodically retrieve and update threat intelligence without blocking API requests.
+- **Containerized deployment** — Runs the API and scheduler as separate Docker containers.
+- **Persistent storage** — Uses a shared Docker volume to preserve the SQLite database across container restarts and upgrades.
+- **Configurable environment** — Supports environment-based application secrets, API credentials, and synchronization intervals.
 
----
+## Technology Stack
 
-## API Reference
+| Component | Technology |
+|---|---|
+| Backend | Python 3.12 |
+| API framework | Flask |
+| ORM | Flask-SQLAlchemy |
+| Authentication | Flask-JWT-Extended |
+| Password hashing | bcrypt |
+| Background scheduling | APScheduler |
+| Database | SQLite |
+| Application server | Gunicorn |
+| Containerization | Docker |
+| Container orchestration | Docker Compose |
+| Image registry | Docker Hub |
 
-All endpoints except `/api/auth/register` and `/api/auth/login` require:
-```
-Authorization: Bearer <access_token>
-```
+## Threat Intelligence Sources
 
-### Auth
-| Method | Endpoint | Description |
+| Source | Data collected | Synchronization interval |
 |---|---|---|
-| POST | `/api/auth/register` | Create account, returns JWT |
-| POST | `/api/auth/login` | Login, returns JWT |
-| GET | `/api/auth/me` | Get current user |
+| CISA KEV | Known exploited vulnerabilities | 24 hours |
+| AbuseIPDB | Malicious IP addresses | 12 hours |
+| URLhaus | Malware-associated URLs | 1 hour |
 
-### Threats
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/threats/` | List threats (paginated) |
-| GET | `/api/threats/<id>` | Get single threat |
-| GET | `/api/threats/stats` | Aggregate statistics |
-| POST | `/api/threats/search` | Advanced multi-filter search |
-| GET | `/api/threats/bookmarks` | Get user's bookmarked threats |
-| POST | `/api/threats/<id>/bookmark` | Bookmark a threat |
-| PUT | `/api/threats/<id>/bookmark` | Update bookmark notes |
-| DELETE | `/api/threats/<id>/bookmark` | Remove bookmark |
+Synchronization intervals are configurable through environment variables.
 
-#### Query parameters for `GET /api/threats/`
+**Note:** VirusTotal and AlienVault OTX are not currently implemented.
+
+## Architecture
+
+The application consists of two containers using the same Docker image but running different processes.
+
+| Container | Responsibility |
+|---|---|
+| `threat-intel-api` | Runs the Flask application and exposes the REST API on port 5000. |
+| `threat-intel-scheduler` | Runs APScheduler and periodically executes feed synchronization jobs. |
+
+Both containers mount the same persistent Docker volume at `/data`, allowing the API and scheduler to access the same SQLite database.
+
+```text
+                 User / API Client
+                        |
+                        |
+                  HTTP Requests
+                        |
+                        v
+              +-------------------+
+              |   Flask API       |
+              |   Port 5000       |
+              +-------------------+
+                        |
+                        v
+              +-------------------+
+              |  SQLite Database |
+              |  /data            |
+              +-------------------+
+                        ^
+                        |
+              +-------------------+
+              |  APScheduler      |
+              |  Background Jobs  |
+              +-------------------+
+                        |
+             +----------+----------+
+             |          |          |
+             v          v          v
+           CISA      AbuseIPDB   URLhaus
 ```
-?source=CISA          # Filter by source (CISA, AbuseIPDB, URLhaus)
-?severity=critical    # Filter by severity (critical, high, medium, low)
-?type=vulnerability   # Filter by threat type
-?search=CVE-2024      # Full-text search
-?days=7               # Limit to last N days
-?page=1&per_page=20   # Pagination
-```
 
-### Feeds
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/feeds/fetch/cisa` | Manually trigger CISA sync |
-| GET | `/api/feeds/sources` | List configured sources |
-
----
-
-## Setup
+## Docker Deployment
 
 ### Prerequisites
-- Python 3.9+
-- API key from [AbuseIPDB](https://www.abuseipdb.com/) (free tier available)
 
-### Installation
+- Docker Engine
+- Docker Compose v2 or later
+- AbuseIPDB API key
+- URLhaus authentication key
 
-```bash
-git clone https://github.com/ConnorOrille/Threat_Intel_Aggregate.git
-cd Threat_Intel_Aggregate/backend
-
-python -m venv venv
-source venv/bin/activate      # Windows: venv\Scripts\activate
-
-pip install -r requirements.txt
-```
-
-### Configuration
-
-Copy `.env.example` to `.env` and fill in your values:
+### 1. Create a deployment directory
 
 ```bash
-cp .env.example .env
+mkdir threat-intel-deployment
+cd threat-intel-deployment
 ```
+
+### 2. Create `compose.yaml`
+
+Create a file named `compose.yaml` with the following configuration:
+
+```yaml
+services:
+  api:
+    image: corille/threat-intel-aggregate:0.1.0
+    container_name: threat-intel-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////data/threat_intel.db
+    ports:
+      - "5000:5000"
+    volumes:
+      - threat-intel-data:/data
+
+  scheduler:
+    image: corille/threat-intel-aggregate:0.1.0
+    container_name: threat-intel-scheduler
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////data/threat_intel.db
+    command: ["python", "-m", "services.scheduler"]
+    volumes:
+      - threat-intel-data:/data
+
+volumes:
+  threat-intel-data:
+```
+
+### 3. Configure environment variables
+
+Create a `.env` file in the same directory:
 
 ```env
-SECRET_KEY=your-secret-key-here
-JWT_SECRET_KEY=your-jwt-secret-here
+# Application security
+SECRET_KEY=REPLACE_WITH_RANDOM_SECRET
+JWT_SECRET_KEY=REPLACE_WITH_ANOTHER_RANDOM_SECRET
 
-# Optional: defaults to SQLite if not set
-DATABASE_URL=postgresql://user:password@localhost/threat_intel
+# Threat intelligence API credentials
+ABUSEIPDB_API_KEY=YOUR_ABUSEIPDB_API_KEY
+URLHAUS_AUTH_KEY=YOUR_URLHAUS_AUTH_KEY
 
-# API Keys
-ABUSEIPDB_API_KEY=your-key-here
-VIRUSTOTAL_API_KEY=your-key-here
-OTX_API_KEY=your-key-here
+# Feed synchronization intervals (hours)
+CISA_SYNC_HOURS=24
+ABUSEIPDB_SYNC_HOURS=12
+URLHAUS_SYNC_HOURS=1
 ```
 
-### Run
+Generate independent application secrets:
 
 ```bash
-python app.py
+openssl rand -hex 32
+openssl rand -hex 32
 ```
 
-The API will start on `http://localhost:5000`. On first run, the database tables are created automatically.
+Replace the two placeholder secret values with the generated values.
 
-### Verify
+Protect the environment file:
+
+```bash
+chmod 600 .env
+```
+
+**Important:** Never commit `.env` to Git or share application secrets and API credentials publicly.
+
+### 4. Start the application
+
+Validate the Compose configuration:
+
+```bash
+docker compose config --quiet
+```
+
+Pull the published image:
+
+```bash
+docker compose pull
+```
+
+Start both containers:
+
+```bash
+docker compose up -d
+```
+
+### 5. Verify deployment
+
+Check container status:
+
+```bash
+docker compose ps
+```
+
+Check API health:
 
 ```bash
 curl http://localhost:5000/health
-# {"status": "healthy"}
+```
 
-# Register and get a token
+Expected response:
+
+```json
+{
+  "status": "healthy"
+}
+```
+
+Check scheduler logs:
+
+```bash
+docker compose logs scheduler
+```
+
+The scheduler should report its configured synchronization intervals and successful startup.
+
+**Note:** Scheduled feed synchronization runs according to the configured intervals. Starting the scheduler does not immediately trigger every feed.
+
+## API Reference
+
+Base URL:
+
+```text
+http://localhost:5000
+```
+
+### Authentication
+
+Registration and login do not require an existing JWT.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/auth/register` | Create a user account |
+| POST | `/api/auth/login` | Authenticate and receive a JWT |
+| GET | `/api/auth/me` | Retrieve the authenticated user's information |
+
+### Authentication Header
+
+Protected endpoints require a valid access token:
+
+```http
+Authorization: Bearer <access_token>
+```
+
+### Threats
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/threats/` | Retrieve paginated threats |
+| GET | `/api/threats/<id>` | Retrieve an individual threat |
+| GET | `/api/threats/stats` | Retrieve aggregated threat statistics |
+| POST | `/api/threats/search` | Perform advanced threat searches |
+| GET | `/api/threats/bookmarks` | Retrieve the user's bookmarked threats |
+| POST | `/api/threats/<id>/bookmark` | Bookmark a threat |
+| PUT | `/api/threats/<id>/bookmark` | Update bookmark notes |
+| DELETE | `/api/threats/<id>/bookmark` | Remove a bookmark |
+
+### Threat Query Parameters
+
+The `GET /api/threats/` endpoint supports filtering through query parameters.
+
+| Parameter | Description | Example |
+|---|---|---|
+| `source` | Filter by intelligence source | `CISA` |
+| `severity` | Filter by severity | `critical` |
+| `type` | Filter by threat type | `vulnerability` |
+| `search` | Search threat text and identifiers | `CVE-2024` |
+| `days` | Limit results to the last N days | `7` |
+| `page` | Pagination page | `1` |
+| `per_page` | Results per page | `20` |
+
+Example:
+
+```bash
+curl "http://localhost:5000/api/threats/?severity=critical&days=30" \
+  -H "Authorization: Bearer <access_token>"
+```
+
+### Feed Management
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/feeds/sources` | Retrieve configured feed sources |
+| POST | `/api/feeds/fetch/cisa` | Manually trigger CISA synchronization |
+| POST | `/api/feeds/fetch/abuseipdb` | Manually trigger AbuseIPDB synchronization |
+| POST | `/api/feeds/fetch/urlhaus` | Manually trigger URLhaus synchronization |
+
+Feed synchronization endpoints require authentication.
+
+## Example API Workflow
+
+### 1. Register an account
+
+```bash
 curl -X POST http://localhost:5000/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"email": "analyst@example.com", "password": "yourpassword"}'
+  -d '{"email":"analyst@example.com","password":"YOUR_PASSWORD"}'
+```
 
-# Trigger a CISA feed fetch
+### 2. Log in
+
+```bash
+curl -X POST http://localhost:5000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"analyst@example.com","password":"YOUR_PASSWORD"}'
+```
+
+Save the returned access token for subsequent requests.
+
+### 3. Retrieve threat statistics
+
+```bash
+curl http://localhost:5000/api/threats/stats \
+  -H "Authorization: Bearer <access_token>"
+```
+
+### 4. Retrieve threats
+
+```bash
+curl http://localhost:5000/api/threats/ \
+  -H "Authorization: Bearer <access_token>"
+```
+
+### 5. Trigger a feed synchronization
+
+```bash
 curl -X POST http://localhost:5000/api/feeds/fetch/cisa \
-  -H "Authorization: Bearer <your_token>"
-
-# Query threats
-curl "http://localhost:5000/api/threats/?severity=critical&days=30" \
-  -H "Authorization: Bearer <your_token>"
+  -H "Authorization: Bearer <access_token>"
 ```
-
----
-
-## Project Structure
-
-```
-backend/
-├── app.py                  # App factory, blueprint registration
-├── config.py               # Environment-based configuration
-├── models.py               # SQLAlchemy models (User, Threat, Bookmark)
-├── requirements.txt
-├── routes/
-│   ├── auth.py             # Register, login, /me
-│   ├── threats.py          # CRUD, search, bookmarks, stats
-│   └── feeds.py            # Manual feed trigger endpoints
-├── services/
-│   ├── cisa_service.py     # CISA KEV feed parser
-│   ├── abuseipdb_service.py # AbuseIPDB blacklist fetcher
-│   ├── urlhaus_service.py  # URLhaus malware URL fetcher
-│   └── scheduler.py        # APScheduler background jobs
-└── utils/
-    └── auth.py             # Auth helper utilities
-```
-
----
 
 ## Data Model
 
-```
+The application normalizes feed data into a unified `Threat` model.
+
+```text
 Threat
-├── threat_id         # Source-native ID (e.g. CVE-2024-1234, IP-1.2.3.4)
-├── source            # CISA | AbuseIPDB | URLhaus
-├── threat_type       # vulnerability | malicious_ip | malware_url
-├── title / description
-├── severity          # critical | high | medium | low
-├── confidence_score  # 0-100 (where applicable)
-├── indicators        # JSON: source-specific IOC fields
-├── threat_metadata   # JSON: additional context
+├── threat_id
+├── source
+├── threat_type
+├── title
+├── description
+├── severity
+├── confidence_score
+├── indicators
+├── threat_metadata
 └── date_discovered
 ```
 
----
+| Field | Description |
+|---|---|
+| `threat_id` | Source-native identifier, such as a CVE or IP address |
+| `source` | Originating feed: CISA, AbuseIPDB, or URLhaus |
+| `threat_type` | Classification such as vulnerability, malicious IP, or malware URL |
+| `title` | Short threat description |
+| `description` | Additional threat information |
+| `severity` | Normalized severity classification |
+| `confidence_score` | Confidence value where applicable |
+| `indicators` | JSON data containing source-specific indicators |
+| `threat_metadata` | JSON data containing additional source context |
+| `date_discovered` | Date the threat was discovered or recorded |
+
+The application also maintains user and bookmark records to support authentication and analyst workflows.
+
+## Configuration Reference
+
+| Variable | Description | Default |
+|---|---|---|
+| `SECRET_KEY` | Flask application signing secret | Application fallback |
+| `JWT_SECRET_KEY` | JWT signing secret | Application fallback |
+| `ABUSEIPDB_API_KEY` | AbuseIPDB API credential | None |
+| `URLHAUS_AUTH_KEY` | URLhaus authentication credential | None |
+| `CISA_SYNC_HOURS` | CISA synchronization interval | `24` |
+| `ABUSEIPDB_SYNC_HOURS` | AbuseIPDB synchronization interval | `12` |
+| `URLHAUS_SYNC_HOURS` | URLhaus synchronization interval | `1` |
+| `DATABASE_URL` | Database connection string | SQLite database |
+
+The Docker Compose deployment explicitly sets `DATABASE_URL` to:
+
+```text
+sqlite:////data/threat_intel.db
+```
+
+This ensures that both containers use the shared persistent database.
+
+## Container Management
+
+View running containers:
+
+```bash
+docker compose ps
+```
+
+View API logs:
+
+```bash
+docker compose logs -f api
+```
+
+View scheduler logs:
+
+```bash
+docker compose logs -f scheduler
+```
+
+Restart the application:
+
+```bash
+docker compose restart
+```
+
+Stop the application:
+
+```bash
+docker compose down
+```
+
+Update to a newer published image version:
+
+1. Update the image tag in `compose.yaml`.
+2. Pull the new image.
+3. Recreate the containers.
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+**Database persistence:** Running `docker compose down` preserves the named database volume. Avoid `docker compose down -v` unless you intentionally want to delete the persistent database.
+
+## Development and Source Code
+
+The source code is available on GitHub:
+
+[Threat_Intel_Aggregate](https://github.com/ConnorOrille/Threat_Intel_Aggregate)
+
+The published Docker image is available on Docker Hub:
+
+[corille/threat-intel-aggregate](https://hub.docker.com/r/corille/threat-intel-aggregate)
+
+Published image:
+
+```text
+corille/threat-intel-aggregate:0.1.0
+```
+
+The Docker image allows users to deploy the application without cloning the repository or building the image locally.
+
+For source-code development, clone the repository and work with the Python backend and Docker build configuration.
+
+## Future Development
+
+Potential future improvements include:
+
+- React-based web dashboard for users who do not want to interact with the REST API directly.
+- Additional threat intelligence integrations, including VirusTotal and AlienVault OTX.
+- Improved analyst workflows and threat investigation tools.
+- PostgreSQL deployment configuration for larger installations.
+- Enhanced monitoring, logging, and database backup procedures.
+
+## License
+
+See the repository for licensing information.
