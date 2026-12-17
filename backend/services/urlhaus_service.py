@@ -1,14 +1,27 @@
 import requests
 from datetime import datetime
 from models import db, Threat
+from config import Config
 
 URLHAUS_API_URL = "https://urlhaus-api.abuse.ch/v1/urls/recent/"
 
 def fetch_urlhaus_threats():
     """Fetch malicious URLs from URLhaus"""
 
+
+    if not Config.URLHAUS_AUTH_KEY:
+        return {'success': False, 'error': 'URLhaus Auth-Key not configured'}
+
     try:
-        response = requests.post(URLHAUS_API_URL, timeout=30)
+        headers = {
+            'Auth-Key': Config.URLHAUS_AUTH_KEY
+        }
+
+        response = requests.get(
+            URLHAUS_API_URL,
+            headers=headers,
+            timeout=30
+        )
         response.raise_for_status()
         data = response.json()
 
@@ -43,8 +56,10 @@ def fetch_urlhaus_threats():
                         'reporter': url_data.get('reporter', 'Unknown'),
                         'larted': url_data.get('larted', False)
                     },
-                    date_discovered=datetime.fromisoformat(url_data['dateadded'].replace(' ', 'T'))
-                )
+                    date_discovered=datetime.strptime(
+                         url_data['date_added'],
+                         '%Y-%m-%d %H:%M:%S UTC')
+		)
                 db.session.add(threat)
                 added_count += 1
 

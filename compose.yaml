@@ -1,0 +1,36 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: threat-intel-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////data/threat_intel.db
+    ports:
+      - "5000:5000"
+    volumes:
+      - threat-intel-data:/data
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: threat-intel-scheduler
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////data/threat_intel.db
+    command: ["python", "-m", "services.scheduler"]
+    volumes:
+      - threat-intel-data:/data
+    depends_on:
+      - api
+
+volumes:
+  threat-intel-data:
+    external: true
+    name: threat-intel-data

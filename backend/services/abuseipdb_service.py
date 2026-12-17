@@ -37,28 +37,29 @@ def fetch_abuseipdb_threats():
 
             # Check if already exists
             existing = Threat.query.filter_by(threat_id=threat_id).first()
-
             if not existing:
                 threat = Threat(
                     threat_id=threat_id,
                     source='AbuseIPDB',
                     threat_type='malicious_ip',
                     title=f"Malicious IP: {ip_data['ipAddress']}",
-                    description=f"Reported {ip_data['totalReports']} times",
-                    severity=_get_severity_from_confidence(ip_data['abuseConfidenceScore']),
+                    description=(
+                        f"Abuse confidence score: "
+                        f"{ip_data['abuseConfidenceScore']}%"
+                    ),
+                    severity=_get_severity_from_confidence(
+                        ip_data['abuseConfidenceScore']
+                    ),
                     confidence_score=ip_data['abuseConfidenceScore'],
                     indicators={
-                        'ip_address': ip_data['ipAddress'],
-                        'country_code': ip_data.get('countryCode', 'Unknown'),
-                        'isp': ip_data.get('isp', 'Unknown')
+                        'ip_address': ip_data['ipAddress']
                     },
                     threat_metadata={
-                        'total_reports': ip_data['totalReports'],
-                        'num_distinct_users': ip_data.get('numDistinctUsers', 0),
-                        'usage_type': ip_data.get('usageType', 'Unknown'),
-                        'domain': ip_data.get('domain', '')
+                        'last_reported_at': ip_data['lastReportedAt']
                     },
-                    date_discovered=datetime.fromisoformat(ip_data['lastReportedAt'].replace('Z', '+00:00'))
+                    date_discovered=datetime.fromisoformat(
+                        ip_data['lastReportedAt']
+                    )
                 )
                 db.session.add(threat)
                 added_count += 1
