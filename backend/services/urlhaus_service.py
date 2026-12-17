@@ -37,7 +37,7 @@ def fetch_urlhaus_threats():
                         'host': url_data.get('host', ''),
                         'url_status': url_data.get('url_status', '')
                     },
-                    metadata={
+                    threat_metadata={
                         'threat_type': url_data.get('threat', ''),
                         'tags': url_data.get('tags', []),
                         'reporter': url_data.get('reporter', 'Unknown'),

@@ -52,7 +52,7 @@ def fetch_abuseipdb_threats():
                         'country_code': ip_data.get('countryCode', 'Unknown'),
                         'isp': ip_data.get('isp', 'Unknown')
                     },
-                    metadata={
+                    threat_metadata={
                         'total_reports': ip_data['totalReports'],
                         'num_distinct_users': ip_data.get('numDistinctUsers', 0),
                         'usage_type': ip_data.get('usageType', 'Unknown'),
