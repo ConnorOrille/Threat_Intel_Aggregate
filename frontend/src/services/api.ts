@@ -1,0 +1,23 @@
+
+import axios from 'axios'
+
+const api = axios.create({
+  baseURL: '/api',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
+// Attach the JWT to requests when a user is authenticated.
+api.interceptors.request.use((config) => {
+  const token = sessionStorage.getItem('access_token')
+
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+
+  return config
+})
+
+export default api
+
