@@ -9,6 +9,7 @@ import {
 
 import { useAuth } from './context/AuthContext'
 import Login from './pages/Login'
+import Dashboard from './pages/Dashboard'
 
 function ProtectedRoute() {
   const { user, loading, logout } = useAuth()
@@ -41,23 +42,15 @@ function ProtectedRoute() {
       </header>
 
       <main className="mx-auto max-w-6xl px-8 py-12">
-        <h2 className="text-2xl font-bold">Dashboard</h2>
-
-        <p className="mt-2 text-gray-400">
-          Welcome, {user.email}
+        <p className="mb-6 text-gray-400">
+           Welcome, {user.email}
         </p>
 
-        <div className="mt-8 rounded-xl border border-slate-800 bg-slate-900 p-6">
-          <p className="text-sm text-gray-400">
-            Your authenticated application landing page is working.
-          </p>
-        </div>
+        <Outlet />
       </main>
-
-      <Outlet />
-    </div>
-  )
-}
+      </div>
+    )
+  }
 
 function App() {
   return (
@@ -66,7 +59,7 @@ function App() {
         <Route path="/login" element={<Login />} />
 
         <Route element={<ProtectedRoute />}>
-          <Route path="/" element={null} />
+          <Route path="/" element={<Dashboard />} />
           <Route path="/threats" element={<div>Threats page coming soon.</div>} />
         </Route>
 
